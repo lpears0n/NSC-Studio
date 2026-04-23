@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::keys::KeySet;
+use crate::sweep::SweepSession;
 
 const CONFIG_FILE: &str = "nsc-studio.json";
 
@@ -17,6 +18,7 @@ pub struct AppState {
     app: AppHandle,
     keys: RwLock<Option<KeySet>>,
     keys_path: RwLock<Option<PathBuf>>,
+    sweep: RwLock<Option<SweepSession>>,
 }
 
 impl AppState {
@@ -25,7 +27,27 @@ impl AppState {
             app,
             keys: RwLock::new(None),
             keys_path: RwLock::new(None),
+            sweep: RwLock::new(None),
         }
+    }
+
+    pub fn app_handle(&self) -> AppHandle {
+        self.app.clone()
+    }
+
+    pub fn set_sweep(&self, session: SweepSession) {
+        *self.sweep.write() = Some(session);
+    }
+
+    pub fn clear_sweep(&self) {
+        if let Some(s) = self.sweep.read().as_ref() {
+            s.stop();
+        }
+        *self.sweep.write() = None;
+    }
+
+    pub fn sweep_snapshot(&self) -> Option<crate::sweep::SweepSnapshot> {
+        self.sweep.read().as_ref().map(|s| s.snapshot())
     }
 
     fn config_path(&self) -> Option<PathBuf> {

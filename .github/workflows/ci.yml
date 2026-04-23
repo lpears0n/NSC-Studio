@@ -39,6 +39,7 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - run: npm run build:sweep
       - run: cargo check
         working-directory: src-tauri
       - run: cargo clippy -- -D warnings

@@ -5,6 +5,7 @@ mod error;
 mod formats;
 mod keys;
 mod state;
+mod sweep;
 
 use state::AppState;
 use tauri::Manager;
@@ -31,6 +32,10 @@ pub fn run() {
             commands::analyze_file,
             commands::convert_file,
             commands::open_in_explorer,
+            commands::sweep_start,
+            commands::sweep_stop,
+            commands::sweep_status,
+            commands::sweep_export_csv,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NSC Studio");

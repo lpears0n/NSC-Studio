@@ -57,6 +57,20 @@ Current version: **0.2.0**
   Full XCZ to XCI rebuild is planned once the HFS0 and gamecard-header
   writer lands.
 
+### Sweep (blast-radius testing)
+- Watch a folder for new Switch files in a sandboxed VM
+- Quiet-period debounce: scanning begins automatically once the folder
+  has been inactive for N seconds (default 30)
+- Deep-verifies every NSP, XCI, NSZ, and XCZ found. NSZ and XCZ are
+  auto-decompressed to a scratch directory, verified, then cleaned up
+- Dense results grid with filters (valid, warn, invalid, errored) and
+  per-row drill-down
+- Export CSV for data crunching, or Save PDF using the platform's print
+  dialog for a clean report
+- Ships as a separate binary (`NSC Studio Sweep`) with the Sweep tab as
+  the only surface, so it can run pinned on a test machine without the
+  rest of the app getting in the way
+
 ### UI
 - Drag-and-drop or file browser input
 - Queue-based batch processing with live per-job progress

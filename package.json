@@ -1,14 +1,17 @@
 {
   "name": "nsc-studio",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Sleek cross-platform tool for verifying Nintendo Switch NSP/XCI/NCA files",
   "scripts": {
     "dev": "vite",
+    "dev:sweep": "cross-env VITE_SWEEP_EDITION=1 vite",
     "build": "tsc --noEmit && vite build",
+    "build:sweep": "cross-env VITE_SWEEP_EDITION=1 tsc --noEmit && cross-env VITE_SWEEP_EDITION=1 vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:build:sweep": "tauri build --config src-tauri/tauri.sweep.conf.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.10.1",
@@ -25,6 +28,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "cross-env": "^10.1.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^4.2.4",
     "typescript": "^6.0.3",
