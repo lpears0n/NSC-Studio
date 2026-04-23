@@ -4,6 +4,7 @@ import { DropZone } from "./components/DropZone";
 import { VerifyPanel } from "./components/VerifyPanel";
 import { ExtractPanel } from "./components/ExtractPanel";
 import { ConvertPanel } from "./components/ConvertPanel";
+import { SweepPanel } from "./components/SweepPanel";
 import { StatusBar } from "./components/StatusBar";
 import { KeysModal } from "./components/KeysModal";
 import type { Mode, VerifyJob, ExtractJob, ConvertJob, ConvertOp } from "./types";
@@ -12,10 +13,14 @@ import { useExtractQueue } from "./hooks/useExtractQueue";
 import { useConvertQueue } from "./hooks/useConvertQueue";
 import { useAnalyze } from "./hooks/useAnalyze";
 import { useKeysConfig } from "./hooks/useKeysConfig";
+import { useSweep } from "./hooks/useSweep";
+
+const SWEEP_EDITION = import.meta.env.VITE_SWEEP_EDITION === "1";
+const APP_NAME = SWEEP_EDITION ? "NSC Studio Sweep" : "NSC Studio";
 
 export default function App() {
   const [showKeys, setShowKeys] = useState(false);
-  const [mode, setMode] = useState<Mode>("verify");
+  const [mode, setMode] = useState<Mode>(SWEEP_EDITION ? "sweep" : "verify");
   const [deepVerify, setDeepVerify] = useState(false);
   const [version, setVersion] = useState<string>("");
   const keys = useKeysConfig();
@@ -26,6 +31,7 @@ export default function App() {
   const extract = useExtractQueue();
   const convert = useConvertQueue();
   const analyze = useAnalyze();
+  const sweep = useSweep();
 
   useEffect(() => {
     if (keys.loaded && !keys.keysPath) {
@@ -59,14 +65,16 @@ export default function App() {
       <header className="relative flex h-12 items-center justify-between border-b border-border px-5">
         <div className="flex items-center gap-2.5">
           <Logo />
-          <h1 className="text-sm font-semibold tracking-tight">NSC Studio</h1>
+          <h1 className="text-sm font-semibold tracking-tight">{APP_NAME}</h1>
           <span className="text-xs text-fg-subtle">v{version || "?"}</span>
         </div>
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="pointer-events-auto">
-            <TabSwitcher mode={mode} onChange={setMode} />
+        {!SWEEP_EDITION && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="pointer-events-auto">
+              <TabSwitcher mode={mode} onChange={setMode} />
+            </div>
           </div>
-        </div>
+        )}
         <div className="flex items-center gap-1">
           <button
             className="btn-ghost"
@@ -93,7 +101,12 @@ export default function App() {
       </header>
 
       <main className="flex-1 overflow-auto">
-        <div className="mx-auto flex min-h-full max-w-[720px] flex-col px-6 py-8">
+        <div
+          className={[
+            "mx-auto flex min-h-full flex-col px-6 py-8",
+            mode === "sweep" ? "max-w-[1120px]" : "max-w-[720px]",
+          ].join(" ")}
+        >
           {mode === "verify" ? (
             verifyEmpty ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-6">
@@ -135,12 +148,19 @@ export default function App() {
                 onRemove={extract.remove}
               />
             )
-          ) : (
+          ) : mode === "convert" ? (
             <ConvertPanel
               jobs={convert.jobs}
               onStart={handleConvert}
               onClear={convert.clear}
               onRemove={convert.remove}
+            />
+          ) : (
+            <SweepPanel
+              snapshot={sweep.snapshot}
+              onStart={sweep.start}
+              onStop={sweep.stop}
+              onExportCsv={sweep.exportCsv}
             />
           )}
         </div>
@@ -183,6 +203,9 @@ function TabSwitcher({
       </TabButton>
       <TabButton active={mode === "convert"} onClick={() => onChange("convert")}>
         Convert
+      </TabButton>
+      <TabButton active={mode === "sweep"} onClick={() => onChange("sweep")}>
+        Sweep
       </TabButton>
     </div>
   );

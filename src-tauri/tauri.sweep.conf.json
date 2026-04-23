@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NSC Studio Sweep",
+  "identifier": "com.nscstudio.sweep",
+  "build": {
+    "beforeDevCommand": "npm run dev:sweep",
+    "beforeBuildCommand": "npm run build:sweep"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "NSC Studio Sweep",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 860,
+        "minHeight": 560,
+        "decorations": true,
+        "transparent": false,
+        "fullscreen": false,
+        "resizable": true,
+        "dragDropEnabled": true,
+        "theme": "Dark",
+        "backgroundColor": "#0A0A0A"
+      }
+    ]
+  },
+  "bundle": {
+    "shortDescription": "Blast-radius sweep for Nintendo Switch files",
+    "longDescription": "Watch a folder for NSP, XCI, NSZ, and XCZ downloads and auto deep-verify each one. Bulk results grid, CSV export, and print-to-PDF report. Based on NSC Studio.",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "perMachine",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

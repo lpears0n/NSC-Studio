@@ -186,6 +186,60 @@ pub async fn convert_file(
     .map_err(|e| crate::error::AppError::Other(format!("task join: {e}")))?
 }
 
+// ---------------------------------------------------------------------------
+// Sweep mode
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn sweep_start(
+    folder: String,
+    settle_ms: Option<u64>,
+    deep: Option<bool>,
+    state: State<'_, AppState>,
+) -> AppResult<crate::sweep::SweepSnapshot> {
+    state.clear_sweep();
+    let session = crate::sweep::SweepSession::start(
+        state.app_handle(),
+        PathBuf::from(folder),
+        settle_ms.unwrap_or(30_000),
+        deep.unwrap_or(true),
+        state.keys(),
+    )?;
+    let snap = session.snapshot();
+    state.set_sweep(session);
+    Ok(snap)
+}
+
+#[tauri::command]
+pub fn sweep_stop(state: State<'_, AppState>) -> AppResult<()> {
+    state.clear_sweep();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn sweep_status(state: State<'_, AppState>) -> Option<crate::sweep::SweepSnapshot> {
+    state.sweep_snapshot()
+}
+
+#[tauri::command]
+pub fn sweep_export_csv(
+    output_path: String,
+    state: State<'_, AppState>,
+) -> AppResult<String> {
+    let snap = state
+        .sweep_snapshot()
+        .ok_or_else(|| crate::error::AppError::Other("no sweep session active".into()))?;
+    let csv = crate::sweep::export_csv(&snap);
+    let out = PathBuf::from(&output_path);
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).ok();
+    }
+    std::fs::write(&out, &csv).map_err(|e| {
+        crate::error::AppError::Other(format!("writing csv to {}: {}", output_path, e))
+    })?;
+    Ok(output_path)
+}
+
 /// Reveal the given path in the system's file explorer. Used by the
 /// forensic analysis panel so the user can inspect extracted files.
 #[tauri::command]

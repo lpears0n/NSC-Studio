@@ -16,12 +16,25 @@ jobs:
         include:
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
+            edition: main
+          - platform: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            edition: sweep
           - platform: macos-latest
             rust_target: aarch64-apple-darwin
+            edition: main
+          - platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            edition: sweep
           - platform: macos-latest
             rust_target: x86_64-apple-darwin
+            edition: main
           - platform: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
+            edition: main
+          - platform: ubuntu-22.04
+            rust_target: x86_64-unknown-linux-gnu
+            edition: sweep
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -61,12 +74,27 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Build (tauri)
+      - name: Build (tauri, main edition)
+        if: matrix.edition == 'main'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: --target ${{ matrix.rust_target }}
+          tagName: ${{ github.ref_name }}
+          releaseName: "NSC Studio ${{ github.ref_name }}"
+          releaseBody: "See the assets below to download this version."
+          releaseDraft: true
+          prerelease: false
+
+      - name: Build (tauri, sweep edition)
+        if: matrix.edition == 'sweep'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SWEEP_EDITION: "1"
+        with:
+          args: --target ${{ matrix.rust_target }} --config src-tauri/tauri.sweep.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: "NSC Studio ${{ github.ref_name }}"
           releaseBody: "See the assets below to download this version."

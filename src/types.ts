@@ -103,7 +103,50 @@ export interface ExtractJob {
   finishedAt: number | null;
 }
 
-export type Mode = "verify" | "extract" | "convert";
+export type Mode = "verify" | "extract" | "convert" | "sweep";
+
+export type SweepStatus =
+  | "idle"
+  | "arming"
+  | "scanning"
+  | "done"
+  | "stopped"
+  | "error";
+
+export type SweepItemStatus =
+  | "pending"
+  | "decompressing"
+  | "verifying"
+  | "done"
+  | "error"
+  | "skipped";
+
+export interface SweepItem {
+  id: string;
+  path: string;
+  file_name: string;
+  size: number;
+  kind: string;
+  status: SweepItemStatus;
+  progress: number;
+  duration_ms: number;
+  result: VerifyResult | null;
+  error: string | null;
+  notes: string[];
+}
+
+export interface SweepSnapshot {
+  watch_folder: string;
+  settle_ms: number;
+  deep: boolean;
+  status: SweepStatus;
+  started_at_ms: number;
+  armed_at_ms: number;
+  finished_at_ms: number;
+  seconds_until_scan: number | null;
+  items: SweepItem[];
+  error: string | null;
+}
 
 export type ConvertOp =
   | "xci_to_nsp"

@@ -159,3 +159,66 @@
     transform: rotate(360deg);
   }
 }
+
+/*
+  Print styles. Used by the Sweep panel's "Save PDF" button which calls
+  window.print(). We reset to a light layout, hide the chrome (header,
+  status bar, buttons, filter chips) and expand the results grid across
+  the page so it renders cleanly in Microsoft Print to PDF and Save as
+  PDF on macOS / Linux.
+*/
+@media print {
+  html,
+  body,
+  #root {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  body {
+    user-select: auto;
+  }
+  header,
+  footer,
+  nav,
+  .no-print,
+  [data-no-print],
+  button {
+    display: none !important;
+  }
+  main {
+    overflow: visible !important;
+  }
+  .card {
+    border: 1px solid #ddd !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    break-inside: avoid;
+  }
+  [class*="bg-bg"],
+  [class*="bg-bg-elevated"],
+  [class*="bg-bg-card"],
+  [class*="bg-bg-hover"] {
+    background: #fff !important;
+  }
+  [class*="text-fg"],
+  [class*="text-fg-muted"],
+  [class*="text-fg-subtle"] {
+    color: #111 !important;
+  }
+  [class*="text-accent-success"] {
+    color: #15803d !important;
+  }
+  [class*="text-accent-warning"] {
+    color: #b45309 !important;
+  }
+  [class*="text-accent-danger"] {
+    color: #b91c1c !important;
+  }
+  .border-border,
+  .border-border-strong,
+  [class*="border-border"] {
+    border-color: #ddd !important;
+  }
+}
