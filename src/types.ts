@@ -144,6 +144,7 @@ export interface SweepSnapshot {
   armed_at_ms: number;
   finished_at_ms: number;
   seconds_until_scan: number | null;
+  ms_until_scan: number | null;
   items: SweepItem[];
   error: string | null;
 }

@@ -82,6 +82,11 @@ pub struct SweepSnapshot {
     pub armed_at_ms: u64,
     pub finished_at_ms: u64,
     pub seconds_until_scan: Option<u64>,
+    /// Wall-time-accurate countdown in milliseconds. The frontend anchors
+    /// this to `performance.now()` / `Date.now()` at receive time and
+    /// interpolates via requestAnimationFrame so the displayed countdown
+    /// doesn't jitter between backend polls.
+    pub ms_until_scan: Option<u64>,
     pub items: Vec<SweepItem>,
     pub error: Option<String>,
 }
@@ -159,7 +164,7 @@ impl SweepSession {
             .watch(&folder, RecursiveMode::NonRecursive)
             .map_err(|e| AppError::Other(format!("failed to watch folder: {e}")))?;
 
-        emit_update(&app, &inner.read(), None);
+        emit_update(&app, &inner.read());
 
         // Stash the current KeySet in the process-wide session slot so the
         // coordinator thread (which outlives any single command invocation)
@@ -227,12 +232,13 @@ fn coordinate(app: AppHandle, inner: Arc<RwLock<SessionInner>>) {
             g.status = SweepStatus::Scanning;
             g.armed_at = Some(Instant::now());
         } else {
-            let remaining = settle.saturating_sub(quiet_for).as_secs();
-            emit_update(&app, &inner.read(), Some(remaining));
+            // snapshot_of() recomputes the remaining time with ms
+            // precision at emit time, so we don't need to pass it in.
+            emit_update(&app, &inner.read());
             continue;
         }
 
-        emit_update(&app, &inner.read(), Some(0));
+        emit_update(&app, &inner.read());
         break;
     }
 
@@ -247,7 +253,7 @@ fn coordinate(app: AppHandle, inner: Arc<RwLock<SessionInner>>) {
         .map(|(idx, p)| make_item(idx, p))
         .collect();
     inner.write().items = items.clone();
-    emit_update(&app, &inner.read(), None);
+    emit_update(&app, &inner.read());
 
     let keys_opt = SESSION_KEYS.read().clone();
 
@@ -295,7 +301,7 @@ fn coordinate(app: AppHandle, inner: Arc<RwLock<SessionInner>>) {
         let snap = item.clone();
         drop(g);
         emit_item(&app, &snap);
-        emit_update(&app, &inner.read(), None);
+        emit_update(&app, &inner.read());
     }
 
     // Phase 3: done.
@@ -307,7 +313,7 @@ fn coordinate(app: AppHandle, inner: Arc<RwLock<SessionInner>>) {
         SweepStatus::Done
     };
     drop(g);
-    emit_update(&app, &inner.read(), None);
+    emit_update(&app, &inner.read());
 }
 
 fn run_one(
@@ -444,12 +450,13 @@ fn snapshot_of(g: &SessionInner) -> SweepSnapshot {
     let now = Instant::now();
     let elapsed_ms = |t: Option<Instant>| t.map(|s| now.saturating_duration_since(s).as_millis() as u64).unwrap_or(0);
     let quiet_for = g.last_change.map(|t| now.saturating_duration_since(t));
-    let seconds_until_scan = match (matches!(g.status, SweepStatus::Arming), quiet_for) {
+    let (seconds_until_scan, ms_until_scan) = match (matches!(g.status, SweepStatus::Arming), quiet_for) {
         (true, Some(q)) => {
             let settle = Duration::from_millis(g.settle_ms);
-            Some(settle.saturating_sub(q).as_secs())
+            let remaining = settle.saturating_sub(q);
+            (Some(remaining.as_secs()), Some(remaining.as_millis() as u64))
         }
-        _ => None,
+        _ => (None, None),
     };
     SweepSnapshot {
         watch_folder: g.watch_folder.to_string_lossy().into_owned(),
@@ -460,16 +467,14 @@ fn snapshot_of(g: &SessionInner) -> SweepSnapshot {
         armed_at_ms: elapsed_ms(g.armed_at),
         finished_at_ms: elapsed_ms(g.finished_at),
         seconds_until_scan,
+        ms_until_scan,
         items: g.items.clone(),
         error: g.error.clone(),
     }
 }
 
-fn emit_update(app: &AppHandle, g: &SessionInner, seconds_until_scan_override: Option<u64>) {
-    let mut snap = snapshot_of(g);
-    if let Some(s) = seconds_until_scan_override {
-        snap.seconds_until_scan = Some(s);
-    }
+fn emit_update(app: &AppHandle, g: &SessionInner) {
+    let snap = snapshot_of(g);
     let _ = app.emit("sweep:update", &snap);
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { SweepItem, SweepSnapshot, SweepItemStatus } from "../types";
@@ -126,43 +126,45 @@ export function SweepPanel({ snapshot, onStart, onStop, onExportCsv }: Props) {
         </div>
         <div className="flex items-center gap-2">
           <StatusPill status={snapshot.status} />
-          {isRunning ? (
-            <button
-              className="btn-ghost"
-              onClick={handleStop}
-              disabled={busy}
-              title="Stop sweep and reset"
-            >
-              Stop
-            </button>
-          ) : (
-            <>
+          <div className="flex items-center gap-2" data-no-print>
+            {isRunning ? (
               <button
                 className="btn-ghost"
-                onClick={handleExportCsv}
-                disabled={!isDone || summary.total === 0}
-                title="Export CSV"
-              >
-                Export CSV
-              </button>
-              <button
-                className="btn-ghost"
-                onClick={handlePrint}
-                disabled={!isDone || summary.total === 0}
-                title="Save as PDF via print dialog"
-              >
-                Save PDF
-              </button>
-              <button
-                className="btn-primary"
                 onClick={handleStop}
                 disabled={busy}
-                title="Close and start a new sweep"
+                title="Stop sweep and reset"
               >
-                New sweep
+                Stop
               </button>
-            </>
-          )}
+            ) : (
+              <>
+                <button
+                  className="btn-ghost"
+                  onClick={handleExportCsv}
+                  disabled={!isDone || summary.total === 0}
+                  title="Export CSV"
+                >
+                  Export CSV
+                </button>
+                <button
+                  className="btn-ghost"
+                  onClick={handlePrint}
+                  disabled={!isDone || summary.total === 0}
+                  title="Save as PDF via print dialog"
+                >
+                  Save PDF
+                </button>
+                <button
+                  className="btn-primary"
+                  onClick={handleStop}
+                  disabled={busy}
+                  title="Close and start a new sweep"
+                >
+                  New sweep
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -301,7 +303,43 @@ function SetupView(props: {
 }
 
 function ArmingBanner({ snapshot }: { snapshot: SweepSnapshot }) {
-  const seconds = snapshot.seconds_until_scan ?? 0;
+  // Backend polls every ~750ms. To avoid a jittery countdown (same
+  // second shown twice, then skipping one) we anchor the reported value
+  // to wall time here and let requestAnimationFrame smooth the display.
+  // Re-anchor whenever the snapshot arrives with a new
+  // seconds_until_scan, which also handles the case where a file drop
+  // resets the timer on the backend.
+  const backendMs = snapshot.ms_until_scan ?? (snapshot.seconds_until_scan ?? 0) * 1000;
+  const anchorRef = useRef<{ deadline: number; reportedMs: number }>({
+    deadline: Date.now() + backendMs,
+    reportedMs: backendMs,
+  });
+  const [display, setDisplay] = useState<number>(backendMs / 1000);
+
+  useEffect(() => {
+    // Re-anchor the deadline on every backend update. Each poll gives
+    // us ms-precision remaining time, so the anchor drifts by at most
+    // the poll interval itself. Between polls we interpolate locally.
+    anchorRef.current = {
+      deadline: Date.now() + backendMs,
+      reportedMs: backendMs,
+    };
+  }, [backendMs]);
+
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const remaining = Math.max(
+        0,
+        (anchorRef.current.deadline - Date.now()) / 1000,
+      );
+      setDisplay(remaining);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   return (
     <div className="card flex flex-col items-center justify-center gap-3 p-10 text-center">
       <div className="flex items-center gap-2 text-sm text-fg-muted">
@@ -309,7 +347,7 @@ function ArmingBanner({ snapshot }: { snapshot: SweepSnapshot }) {
         <span>Watching for downloads</span>
       </div>
       <div className="text-5xl font-mono tracking-tight tabular-nums text-fg">
-        {seconds}s
+        {display.toFixed(1)}s
       </div>
       <div className="text-xs text-fg-muted max-w-[460px] leading-relaxed">
         Scan begins when the folder has been quiet for{" "}
@@ -539,6 +577,20 @@ function ResultRow({
           </motion.div>
         )}
       </AnimatePresence>
+      {/*
+        Hidden on screen, visible in the print-to-PDF export. This
+        duplicates the collapsed detail panel so every row shows its
+        verdict and NCA breakdown in the report, not just the one the
+        user happened to expand.
+      */}
+      {!open && (
+        <div
+          data-print-expand
+          className="hidden border-b border-border/60 bg-bg-elevated/40"
+        >
+          <RowDetail item={item} />
+        </div>
+      )}
     </>
   );
 }
