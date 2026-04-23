@@ -1,0 +1,161 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #0a0a0a;
+  --color-bg-elevated: #111111;
+  --color-bg-card: #161616;
+  --color-bg-hover: #1c1c1c;
+
+  --color-border: #1f1f1f;
+  --color-border-strong: #2a2a2a;
+
+  --color-fg: #ededed;
+  --color-fg-muted: #8a8a8a;
+  --color-fg-subtle: #555555;
+
+  --color-accent: #ffffff;
+  --color-accent-success: #4ade80;
+  --color-accent-warning: #fbbf24;
+  --color-accent-danger: #f87171;
+
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, SF Pro Display, Inter,
+    Segoe UI, system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, SF Mono, JetBrains Mono, Menlo, Consolas, monospace;
+
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-xs--letter-spacing: 0.01em;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 22px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 36px;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-3xl: 40px;
+  --text-3xl--line-height: 48px;
+  --text-3xl--letter-spacing: -0.025em;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-card:
+    0 1px 0 0 rgba(255, 255, 255, 0.02) inset,
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-glow: 0 0 40px 0 rgba(255, 255, 255, 0.04);
+
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium
+      transition-all duration-150 ease-smooth
+      focus:outline-hidden focus-visible:ring-1 focus-visible:ring-fg/40;
+}
+
+@utility btn-primary {
+  @apply btn bg-fg text-bg hover:bg-fg/90 active:scale-[0.98];
+}
+
+@utility btn-ghost {
+  @apply btn text-fg-muted hover:bg-bg-hover hover:text-fg;
+}
+
+@utility card {
+  @apply rounded-lg border border-border bg-bg-card shadow-card;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #0a0a0a;
+    color: #ededed;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings:
+      "cv11",
+      "ss01",
+      "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  ::selection {
+    background-color: rgba(255, 255, 255, 0.15);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1f1f1f;
+    border-radius: 10px;
+    border: 2px solid #0a0a0a;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #2a2a2a;
+  }
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #ededed;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

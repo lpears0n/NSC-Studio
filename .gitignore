@@ -1,0 +1,28 @@
+node_modules/
+dist/
+build/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/Cargo.lock.bak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local config / secrets
+prod.keys
+*.keys
+keys.txt
+nsc-studio.json
+
+# Build / dev logs
+build.log
+*.log
+
+# Reference source (kept out of commits by default; user can include if wanted)
+# NSC_BUILDER/
