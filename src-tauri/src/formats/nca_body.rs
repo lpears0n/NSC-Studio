@@ -458,27 +458,6 @@ pub fn effective_nonce_prefix(raw: &[u8; 8], conv: CtrConvention) -> [u8; 8] {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nonce_raw_is_identity() {
-        let raw: [u8; 8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
-        assert_eq!(effective_nonce_prefix(&raw, CtrConvention::Raw), raw);
-    }
-
-    #[test]
-    fn nonce_reversed_is_byte_swap() {
-        let raw: [u8; 8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
-        let expected: [u8; 8] = [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01];
-        assert_eq!(
-            effective_nonce_prefix(&raw, CtrConvention::Reversed),
-            expected
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Hash tree verifiers
 // ---------------------------------------------------------------------------
@@ -665,4 +644,25 @@ pub fn verify_ivfc_hash_tree(
 
     crate::debug_log::log("ivfc", "  IVFC OK");
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nonce_raw_is_identity() {
+        let raw: [u8; 8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
+        assert_eq!(effective_nonce_prefix(&raw, CtrConvention::Raw), raw);
+    }
+
+    #[test]
+    fn nonce_reversed_is_byte_swap() {
+        let raw: [u8; 8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
+        let expected: [u8; 8] = [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01];
+        assert_eq!(
+            effective_nonce_prefix(&raw, CtrConvention::Reversed),
+            expected
+        );
+    }
 }

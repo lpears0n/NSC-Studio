@@ -70,6 +70,7 @@ pub struct NcaRef<'a> {
 /// Orchestrate the deep verification pass. The `reports` slice is updated
 /// in-place (per-NCA `content_hash_valid`/`hash_tree_valid` flags) so the UI
 /// surfaces results without another round trip.
+#[allow(clippy::too_many_arguments)]
 pub fn run_deep_verify<F>(
     _container_path: &Path,
     ncas_in_container: &[NcaRef<'_>],
