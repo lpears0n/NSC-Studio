@@ -95,6 +95,16 @@ pub struct FsHeader {
     /// and apply the chosen convention at read time (with auto-detection).
     pub section_ctr: [u8; 8],
     pub hash_info: HashInfo,
+    /// True if the section's FS header advertises a non-empty `SparseInfo`
+    /// bucket (FS header 0x148..0x178). Sparse sections have a *logical* size
+    /// that is larger than the on-disk `media_start..media_end` extent, so we
+    /// cannot verify their hash tree with plain section reads.
+    pub has_sparse: bool,
+    /// True if the section's FS header advertises a non-empty
+    /// `CompressionInfo` bucket (FS header 0x178..0x1A0). Same caveat as
+    /// sparse: the logical section needs bucket-tree-backed reads that we
+    /// don't support yet.
+    pub has_compression: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +369,30 @@ fn parse_fs_header(buf: &[u8]) -> AppResult<FsHeader> {
     let mut section_ctr = [0u8; 8];
     section_ctr.copy_from_slice(&buf[0x140..0x148]);
 
+    // SparseInfo / CompressionInfo live in the FS header tail; a non-zero
+    // bucket size in either is the signal Nintendo uses to say "this
+    // section is backed by a bucket tree, not a flat encrypted blob".
+    // We don't implement bucket-tree decoding yet, so we just flag the
+    // condition so `verify_nca_hash_trees` can skip such sections with a
+    // clear note instead of silently returning false.
+    //
+    //   SparseInfo       @ 0x148..0x178 (NcaBucketInfo + physical_offset + generation)
+    //     0x148..0x150   u64 bucket_offset
+    //     0x150..0x158   u64 bucket_size   <-- non-zero => sparse
+    //   CompressionInfo  @ 0x178..0x1A0
+    //     0x178..0x180   u64 bucket_offset
+    //     0x180..0x188   u64 bucket_size   <-- non-zero => compressed
+    let has_sparse = buf.len() >= 0x158
+        && (&buf[0x150..0x158])
+            .read_u64::<LittleEndian>()
+            .map(|v| v != 0)
+            .unwrap_or(false);
+    let has_compression = buf.len() >= 0x188
+        && (&buf[0x180..0x188])
+            .read_u64::<LittleEndian>()
+            .map(|v| v != 0)
+            .unwrap_or(false);
+
     // Decode the hash info based on hash_type.
     let hash_info = match hash_type {
         HashType::HierarchicalSha256 => {
@@ -440,6 +474,8 @@ fn parse_fs_header(buf: &[u8]) -> AppResult<FsHeader> {
         encryption_type,
         section_ctr,
         hash_info,
+        has_sparse,
+        has_compression,
     })
 }
 
@@ -487,8 +523,18 @@ pub fn verify_pfs0_hash_tree(
     if info.hash_table_size == 0 || info.pfs0_size == 0 {
         return Ok(true); // nothing to verify
     }
-    let hash_table =
-        ctx.read_section(section, info.hash_table_offset, info.hash_table_size)?;
+    let hash_table = ctx
+        .read_section(section, info.hash_table_offset, info.hash_table_size)
+        .map_err(|e| {
+            crate::debug_log::log(
+                "pfs0tree",
+                format!(
+                    "  HASH TABLE READ FAILED: off=0x{:x} size=0x{:x} section_size=0x{:x} err={e}",
+                    info.hash_table_offset, info.hash_table_size, section.size
+                ),
+            );
+            e
+        })?;
 
     let got_master: [u8; 32] = Sha256::digest(&hash_table).into();
     crate::debug_log::log(
@@ -521,7 +567,16 @@ pub fn verify_pfs0_hash_tree(
         let remaining = info.pfs0_size - i * block;
         let this_size = remaining.min(block);
         buf.resize(this_size as usize, 0);
-        let data = ctx.read_section(section, off, this_size)?;
+        let data = ctx.read_section(section, off, this_size).map_err(|e| {
+            crate::debug_log::log(
+                "pfs0tree",
+                format!(
+                    "  BLOCK {i}/{block_count} READ FAILED: off=0x{:x} sz=0x{:x} section_size=0x{:x} err={e}",
+                    off, this_size, section.size
+                ),
+            );
+            e
+        })?;
         let got: [u8; 32] = Sha256::digest(&data).into();
         let expected = &hash_table[(i as usize) * 32..(i as usize + 1) * 32];
         if got.as_slice() != expected {
@@ -574,7 +629,18 @@ pub fn verify_ivfc_hash_tree(
     }
     // Master hash covers level 0.
     let l0 = &info.levels[0];
-    let l0_bytes = ctx.read_section(section, l0.logical_offset, l0.size)?;
+    let l0_bytes = ctx
+        .read_section(section, l0.logical_offset, l0.size)
+        .map_err(|e| {
+            crate::debug_log::log(
+                "ivfc",
+                format!(
+                    "  LEVEL 0 READ FAILED: off=0x{:x} size=0x{:x} section_size=0x{:x} err={e}",
+                    l0.logical_offset, l0.size, section.size
+                ),
+            );
+            e
+        })?;
     let got_master: [u8; 32] = Sha256::digest(&l0_bytes).into();
     crate::debug_log::log(
         "ivfc",
@@ -614,7 +680,19 @@ pub fn verify_ivfc_hash_tree(
             let off = next.logical_offset + j * block;
             let remaining = next.size - j * block;
             let this_size = remaining.min(block);
-            let data = ctx.read_section(section, off, this_size)?;
+            let data = ctx.read_section(section, off, this_size).map_err(|e| {
+                crate::debug_log::log(
+                    "ivfc",
+                    format!(
+                        "  LEVEL {} BLOCK {j}/{block_count} READ FAILED: off=0x{:x} sz=0x{:x} section_size=0x{:x} err={e}",
+                        i + 1,
+                        off,
+                        this_size,
+                        section.size
+                    ),
+                );
+                e
+            })?;
             // Pad with zeros to full block size for hashing.
             block_buf.fill(0);
             block_buf[..data.len()].copy_from_slice(&data);

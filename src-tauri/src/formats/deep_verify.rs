@@ -211,16 +211,17 @@ where
             tickets,
             ctr_convention,
         ) {
-            Ok(Some(ok)) => {
-                let existing = reports[*idx].hash_tree_valid.unwrap_or(true);
-                reports[*idx].hash_tree_valid = Some(existing && ok);
-                if !ok {
-                    reports[*idx]
-                        .errors
-                        .push("section hash-tree integrity failed".into());
+            Ok(outcome) => {
+                if let Some(ok) = outcome.verdict {
+                    let existing = reports[*idx].hash_tree_valid.unwrap_or(true);
+                    reports[*idx].hash_tree_valid = Some(existing && ok);
                 }
+                // Surface per-section skip reasons and per-section errors so
+                // the UI can explain *why* a section didn't verify instead
+                // of reporting a generic failure.
+                reports[*idx].notes.extend(outcome.notes);
+                reports[*idx].errors.extend(outcome.errors);
             }
-            Ok(None) => {}
             Err(e) => {
                 reports[*idx]
                     .notes
@@ -495,8 +496,71 @@ fn load_nacp_from_control(
 // Per-NCA hash-tree verification
 // ---------------------------------------------------------------------------
 
-/// Returns `Ok(Some(true))` if all hashing sections pass, `Ok(Some(false))`
-/// if any failed, `Ok(None)` if there were no hashing sections to check.
+/// Outcome of verifying one NCA's hashing sections.
+pub struct HashTreeOutcome {
+    /// Overall verdict for the NCA's hash trees:
+    /// - `Some(true)`  — every checked section passed.
+    /// - `Some(false)` — at least one section failed integrity.
+    /// - `None`        — nothing to check (or every applicable section was
+    ///   skipped for a legitimate reason, e.g. sparse).
+    pub verdict: Option<bool>,
+    /// Human-readable notes for sections that were skipped with a known
+    /// reason (sparse / compressed / IVFC budget / layout overflow /
+    /// unsupported encryption). Caller should append to the NCA report's
+    /// `notes` so the UI surfaces *why*.
+    pub notes: Vec<String>,
+    /// Human-readable errors for sections that failed integrity or could not
+    /// be read despite the format saying they should. Caller should append
+    /// to the NCA report's `errors`.
+    pub errors: Vec<String>,
+}
+
+/// Inspect a section and return a skip reason if we know we can't verify it
+/// — either because Nintendo's bucket-tree backed storage (sparse /
+/// compression) is in use, or because the declared IVFC tree doesn't fit
+/// within the declared section extent (which would make every read past
+/// level[i] trip our bounds check).
+fn section_skip_reason(section: &SectionInfo) -> Option<String> {
+    use super::nca_body::HashInfo;
+    if section.fs_header.has_sparse {
+        return Some(format!(
+            "section {}: skipped hash-tree check (sparse storage — logical size \
+             differs from on-disk media extent; bucket-tree decode not \
+             implemented)",
+            section.index
+        ));
+    }
+    if section.fs_header.has_compression {
+        return Some(format!(
+            "section {}: skipped hash-tree check (compressed storage — \
+             bucket-tree decode not implemented)",
+            section.index
+        ));
+    }
+    if let HashInfo::Ivfc(info) = &section.fs_header.hash_info {
+        // Total span of the IVFC tree is `level[5].logical_offset +
+        // level[5].size`, block-aligned. If the declared section size can't
+        // even hold the level array, no plain-reads verification is possible
+        // (the NCA almost certainly uses sparse / indirect storage the
+        // caller can't decode).
+        if let Some(last) = info.levels.last() {
+            let block = last.block_size.max(1) as u64;
+            let end_raw = last.logical_offset.saturating_add(last.size);
+            let end_aligned = end_raw.div_ceil(block) * block;
+            if end_aligned > section.size {
+                return Some(format!(
+                    "section {}: skipped hash-tree check (IVFC tree spans \
+                     0x{:x} bytes but section is only 0x{:x}; likely \
+                     sparse/indirect storage)",
+                    section.index, end_aligned, section.size
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// Verify every hashing section of one NCA.
 fn verify_nca_hash_trees(
     path: &Path,
     offset: u64,
@@ -504,45 +568,87 @@ fn verify_nca_hash_trees(
     keys: &KeySet,
     tickets: Option<&TitleKeyDb>,
     convention: super::nca_body::CtrConvention,
-) -> AppResult<Option<bool>> {
+) -> AppResult<HashTreeOutcome> {
     let mut ctx = NcaContext::open_with_tickets(path, offset, size, keys, tickets)?;
     ctx.ctr_convention = convention;
     let sections: Vec<SectionInfo> = ctx.sections.clone();
     let mut checked = false;
     let mut all_ok = true;
+    let mut notes: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
     for section in &sections {
+        // Up-front skip for sections we know we can't verify (sparse,
+        // compressed, or declared IVFC tree larger than the section).
+        if let Some(reason) = section_skip_reason(section) {
+            crate::debug_log::log("deep_verify", format!("skip: {reason}"));
+            notes.push(reason);
+            continue;
+        }
         match section.fs_header.hash_type {
             HashType::HierarchicalSha256 => {
                 if let HashInfo::Pfs0(info) = section.fs_header.hash_info.clone() {
                     checked = true;
-                    let ok = verify_pfs0_hash_tree(&mut ctx, section, &info)
-                        .unwrap_or(false);
-                    if !ok {
-                        all_ok = false;
+                    match verify_pfs0_hash_tree(&mut ctx, section, &info) {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            all_ok = false;
+                            errors.push(format!(
+                                "section {}: PFS0 hash-tree integrity failed",
+                                section.index
+                            ));
+                        }
+                        Err(e) => {
+                            all_ok = false;
+                            errors.push(format!(
+                                "section {}: PFS0 hash-tree read failed: {e}",
+                                section.index
+                            ));
+                        }
                     }
                 }
             }
             HashType::HierarchicalIntegrity => {
                 if let HashInfo::Ivfc(info) = section.fs_header.hash_info.clone() {
-                    checked = true;
                     // IVFC verification can be heavy on large RomFs; guard it
                     // behind a size check so we don't stall on 8 GB games.
                     let total_ivfc: u64 = info.levels.iter().map(|l| l.size).sum();
                     const IVFC_BUDGET: u64 = 1_500_000_000; // 1.5 GB
                     if total_ivfc > IVFC_BUDGET {
-                        continue; // skip huge IVFC checks in deep mode
+                        notes.push(format!(
+                            "section {}: skipped IVFC hash-tree check \
+                             (0x{:x} bytes > 1.5 GB deep-mode budget)",
+                            section.index, total_ivfc
+                        ));
+                        continue;
                     }
-                    let ok = verify_ivfc_hash_tree(&mut ctx, section, &info)
-                        .unwrap_or(false);
-                    if !ok {
-                        all_ok = false;
+                    checked = true;
+                    match verify_ivfc_hash_tree(&mut ctx, section, &info) {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            all_ok = false;
+                            errors.push(format!(
+                                "section {}: IVFC hash-tree integrity failed",
+                                section.index
+                            ));
+                        }
+                        Err(e) => {
+                            all_ok = false;
+                            errors.push(format!(
+                                "section {}: IVFC hash-tree read failed: {e}",
+                                section.index
+                            ));
+                        }
                     }
                 }
             }
             _ => {}
         }
     }
-    Ok(if checked { Some(all_ok) } else { None })
+    Ok(HashTreeOutcome {
+        verdict: if checked { Some(all_ok) } else { None },
+        notes,
+        errors,
+    })
 }
 
 // ---------------------------------------------------------------------------
