@@ -5,7 +5,7 @@ converting Nintendo Switch distribution files (NSP, XCI, NSZ, XCZ, NCA).
 Built with Tauri 2 (Rust) and React. Ships as a single portable installer
 of roughly 10 MB on Windows.
 
-Current version: **0.2.0**
+Current version: **0.4.0**
 
 ## What it does
 
@@ -57,6 +57,21 @@ Current version: **0.2.0**
   Full XCZ to XCI rebuild is planned once the HFS0 and gamecard-header
   writer lands.
 
+### Compare (new in 0.4.0)
+- Side-by-side diff of two NSP / XCI / NCA containers
+- Per-entry SHA-256 over the bytes-as-stored, with a size pre-check that
+  skips hashing when verdict is already known
+- Best-effort CNMT + NACP parse on each side surfaces Title ID, version,
+  meta type, name, and publisher
+- Verdict pill summarizes the outcome:
+  - **Byte-identical**: every entry matches in name, size, and SHA-256
+  - **Same title, same version, content differs**: strong tampering
+    signal (red)
+  - **Same title, different version**: base/update or two revisions
+    (amber)
+  - **Different titles**: unrelated content
+  - **Inconclusive**: no `keys.txt`, structural diff only
+
 ### Sweep (blast-radius testing)
 - Watch a folder for new Switch files in a sandboxed VM
 - Quiet-period debounce: scanning begins automatically once the folder
@@ -88,12 +103,14 @@ executable.
 Roadmap, in priority order:
 
 1. NSZ and XCZ support (shipped in 0.2.0)
-2. NSP to XCI conversion (HFS0 partition + gamecard header writer)
-3. Batch / folder mode (drop a library, process everything)
-4. Repack NSP from a folder of NCAs; NCA to decrypted `.decnca`
-5. Title-key database export (walk a folder, dump `titlekeys.txt`)
-6. Transparent auto-decompress for NSZ / XCZ in verify, extract, analyze
-7. IVFC hash-tree verification for very large RomFs sections (currently
+2. Sweep mode (shipped in 0.3.0)
+3. Compare mode (shipped in 0.4.0)
+4. NSP to XCI conversion (HFS0 partition + gamecard header writer)
+5. Batch / folder mode (drop a library, process everything)
+6. Repack NSP from a folder of NCAs; NCA to decrypted `.decnca`
+7. Title-key database export (walk a folder, dump `titlekeys.txt`)
+8. Transparent auto-decompress for NSZ / XCZ in verify, extract, analyze
+9. IVFC hash-tree verification for very large RomFs sections (currently
    skipped past 1.5 GB; CNMT body hash still catches tampering)
 
 ## Credits and references
@@ -174,9 +191,11 @@ Signature verification is green by default on retail content.
 ```
 src/                     React + TypeScript frontend
   components/            DropZone, FileCard, VerifyPanel, ConvertPanel,
-                         ExtractPanel, AnalysisPanel, KeysModal
+                         ExtractPanel, AnalysisPanel, ComparePanel,
+                         SweepPanel, KeysModal
   hooks/                 useKeysConfig, useVerifyQueue, useConvertQueue,
-                         useExtractQueue, useAnalyze
+                         useExtractQueue, useAnalyze, useCompare,
+                         useSweep
   lib/                   verdict + helpers
 
 src-tauri/               Rust backend (Tauri 2)
@@ -197,6 +216,7 @@ src-tauri/               Rust backend (Tauri 2)
     convert.rs           XCI to NSP, NSZ / XCZ decompression, trim,
                          auto-rename
     analyze.rs           Forensic scanner
+    compare.rs           Side-by-side container diff (Compare mode)
   src/keys.rs            keys.txt parser + AES key ladder
   src/state.rs           app state + persisted config
   src/commands.rs        Tauri IPC surface

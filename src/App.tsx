@@ -4,6 +4,7 @@ import { DropZone } from "./components/DropZone";
 import { VerifyPanel } from "./components/VerifyPanel";
 import { ExtractPanel } from "./components/ExtractPanel";
 import { ConvertPanel } from "./components/ConvertPanel";
+import { ComparePanel } from "./components/ComparePanel";
 import { SweepPanel } from "./components/SweepPanel";
 import { StatusBar } from "./components/StatusBar";
 import { KeysModal } from "./components/KeysModal";
@@ -14,6 +15,7 @@ import { useConvertQueue } from "./hooks/useConvertQueue";
 import { useAnalyze } from "./hooks/useAnalyze";
 import { useKeysConfig } from "./hooks/useKeysConfig";
 import { useSweep } from "./hooks/useSweep";
+import { useCompare } from "./hooks/useCompare";
 
 const SWEEP_EDITION = import.meta.env.VITE_SWEEP_EDITION === "1";
 const APP_NAME = SWEEP_EDITION ? "NSC Studio Sweep" : "NSC Studio";
@@ -32,6 +34,7 @@ export default function App() {
   const convert = useConvertQueue();
   const analyze = useAnalyze();
   const sweep = useSweep();
+  const compare = useCompare();
 
   useEffect(() => {
     if (keys.loaded && !keys.keysPath) {
@@ -104,7 +107,11 @@ export default function App() {
         <div
           className={[
             "mx-auto flex min-h-full flex-col px-6 py-8",
-            mode === "sweep" ? "max-w-[1120px]" : "max-w-[720px]",
+            mode === "sweep"
+              ? "max-w-[1120px]"
+              : mode === "compare"
+                ? "max-w-[920px]"
+                : "max-w-[720px]",
           ].join(" ")}
         >
           {mode === "verify" ? (
@@ -155,6 +162,12 @@ export default function App() {
               onClear={convert.clear}
               onRemove={convert.remove}
             />
+          ) : mode === "compare" ? (
+            <ComparePanel
+              job={compare.job}
+              onStart={compare.start}
+              onReset={compare.reset}
+            />
           ) : (
             <SweepPanel
               snapshot={sweep.snapshot}
@@ -203,6 +216,9 @@ function TabSwitcher({
       </TabButton>
       <TabButton active={mode === "convert"} onClick={() => onChange("convert")}>
         Convert
+      </TabButton>
+      <TabButton active={mode === "compare"} onClick={() => onChange("compare")}>
+        Compare
       </TabButton>
       <TabButton active={mode === "sweep"} onClick={() => onChange("sweep")}>
         Sweep

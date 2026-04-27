@@ -103,7 +103,90 @@ export interface ExtractJob {
   finishedAt: number | null;
 }
 
-export type Mode = "verify" | "extract" | "convert" | "sweep";
+export type Mode = "verify" | "extract" | "convert" | "compare" | "sweep";
+
+// ---------------------------------------------------------------------------
+// Compare mode
+// ---------------------------------------------------------------------------
+
+export type CompareStatus = "idle" | "running" | "done" | "error";
+
+export type CompareEntryStatus =
+  | "identical"
+  | "size_differs"
+  | "hash_differs"
+  | "only_left"
+  | "only_right";
+
+export type CompareEntryCategory =
+  | "nca"
+  | "meta"
+  | "ticket"
+  | "cert"
+  | "xml"
+  | "image"
+  | "other";
+
+export type CompareVerdict =
+  | "byte_identical"
+  | "same_title_same_version_differs"
+  | "same_title_different_version"
+  | "different_titles"
+  | "inconclusive";
+
+export interface CompareSide {
+  path: string;
+  file_name: string;
+  kind: FileKind | "nsz" | "xcz";
+  size: number;
+  title: TitleInfo | null;
+  structural_errors: string[];
+  entry_count: number;
+}
+
+export interface CompareEntry {
+  name: string;
+  category: CompareEntryCategory;
+  left_size: number | null;
+  right_size: number | null;
+  left_hash: string | null;
+  right_hash: string | null;
+  status: CompareEntryStatus;
+}
+
+export interface CompareSummary {
+  total_unique: number;
+  identical: number;
+  differing: number;
+  only_left: number;
+  only_right: number;
+  left_total: number;
+  right_total: number;
+}
+
+export interface CompareResult {
+  left: CompareSide;
+  right: CompareSide;
+  entries: CompareEntry[];
+  summary: CompareSummary;
+  verdict: CompareVerdict;
+  duration_ms: number;
+  notes: string[];
+}
+
+export interface CompareJob {
+  id: string;
+  leftPath: string;
+  rightPath: string;
+  leftName: string;
+  rightName: string;
+  status: CompareStatus;
+  progress: number;
+  result: CompareResult | null;
+  error: string | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+}
 
 export type SweepStatus =
   | "idle"

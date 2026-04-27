@@ -30,6 +30,7 @@ pub fn run() {
             commands::verify_file,
             commands::extract_file,
             commands::analyze_file,
+            commands::compare_files,
             commands::convert_file,
             commands::open_in_explorer,
             commands::sweep_start,

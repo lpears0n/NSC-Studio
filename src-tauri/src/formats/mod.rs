@@ -1,5 +1,6 @@
 pub mod analyze;
 pub mod cnmt;
+pub mod compare;
 pub mod convert;
 pub mod deep_verify;
 pub mod extract;

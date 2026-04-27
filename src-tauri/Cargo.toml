@@ -1,6 +1,6 @@
 [package]
 name = "nsc-studio"
-version = "0.3.0"
+version = "0.4.0"
 description = "NSC Studio - Nintendo Switch file verification"
 authors = ["NSC Studio"]
 edition = "2021"

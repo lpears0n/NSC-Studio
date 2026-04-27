@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::error::AppResult;
 use crate::formats::{self, VerifyResult};
 use crate::formats::analyze::{self as fmt_analyze, AnalysisReport};
+use crate::formats::compare::{self as fmt_compare, CompareResult};
 use crate::formats::convert::{self as fmt_convert, ConvertResult};
 use crate::formats::extract::{self as fmt_extract, ExtractResult};
 use crate::state::AppState;
@@ -181,6 +182,43 @@ pub async fn convert_file(
         other => Err(crate::error::AppError::Other(format!(
             "unknown convert op: {other}"
         ))),
+    })
+    .await
+    .map_err(|e| crate::error::AppError::Other(format!("task join: {e}")))?
+}
+
+// ---------------------------------------------------------------------------
+// Compare mode
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn compare_files(
+    left_path: String,
+    right_path: String,
+    job_id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> AppResult<CompareResult> {
+    let keys = state.keys();
+    let left = PathBuf::from(left_path);
+    let right = PathBuf::from(right_path);
+
+    let progress_emitter = {
+        let app = app.clone();
+        let job_id = job_id.clone();
+        move |progress: f32| {
+            let _ = app.emit(
+                "compare:progress",
+                serde_json::json!({
+                    "job_id": job_id,
+                    "progress": progress,
+                }),
+            );
+        }
+    };
+
+    tokio::task::spawn_blocking(move || {
+        fmt_compare::compare_paths(&left, &right, keys.as_ref(), &progress_emitter)
     })
     .await
     .map_err(|e| crate::error::AppError::Other(format!("task join: {e}")))?

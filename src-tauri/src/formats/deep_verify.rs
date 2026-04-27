@@ -287,6 +287,71 @@ where
     out
 }
 
+/// Best-effort quick parse of CNMT (+ NACP if available) to produce a
+/// `TitleInfo` for a container. Used by Compare mode and other surfaces
+/// that need title metadata without paying for a full deep verify pass
+/// (no hash-tree walking, no full body hashing). Returns `Ok(None)` if
+/// the container has no Meta NCA.
+pub fn load_title_info_quick(
+    ncas_in_container: &[NcaRef<'_>],
+    keys: &KeySet,
+    tickets: Option<&TitleKeyDb>,
+) -> AppResult<Option<TitleInfo>> {
+    let meta = ncas_in_container
+        .iter()
+        .find(|n| n.name.to_ascii_lowercase().ends_with(".cnmt.nca"))
+        .or_else(|| {
+            ncas_in_container.iter().find(|n| {
+                NcaContext::open_with_tickets(n.path, n.offset, n.size, keys, tickets)
+                    .map(|c| c.content_type == 1)
+                    .unwrap_or(false)
+            })
+        });
+
+    let Some(meta) = meta else { return Ok(None) };
+
+    let (cnmt, _tree_ok, ctr_convention) =
+        load_cnmt_from_meta(meta.path, meta.offset, meta.size, keys, tickets)?;
+
+    let control = ncas_in_container.iter().find(|n| {
+        cnmt.content_entries.iter().any(|e| {
+            e.content_type == CnmtContentType::Control
+                && nca_id_from_filename(&n.name)
+                    .as_ref()
+                    .map(|h| h.eq_ignore_ascii_case(&e.nca_id_hex()))
+                    .unwrap_or(false)
+        })
+    });
+    let nacp = control.and_then(|c| {
+        load_nacp_from_control(
+            c.path,
+            c.offset,
+            c.size,
+            keys,
+            tickets,
+            ctr_convention,
+        )
+        .ok()
+    });
+
+    let base_id = match cnmt.meta_type {
+        CnmtMetaType::Patch | CnmtMetaType::AddOnContent => cnmt.application_id,
+        _ => Some(cnmt.title_id),
+    };
+
+    Ok(Some(TitleInfo {
+        title_id: format!("{:016X}", cnmt.title_id),
+        base_title_id: base_id.map(|id| format!("{:016X}", id)),
+        meta_type: format!("{:?}", cnmt.meta_type),
+        title_version_raw: cnmt.title_version,
+        title_version: format_title_version(cnmt.title_version),
+        title_name: nacp.as_ref().and_then(|n| n.title.clone()),
+        publisher: nacp.as_ref().and_then(|n| n.publisher.clone()),
+        display_version: nacp.as_ref().and_then(|n| n.display_version.clone()),
+        content_count: cnmt.content_entries.len(),
+    }))
+}
+
 // ---------------------------------------------------------------------------
 // Meta NCA → CNMT
 // ---------------------------------------------------------------------------
